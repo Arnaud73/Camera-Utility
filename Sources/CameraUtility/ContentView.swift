@@ -5,130 +5,147 @@ struct ContentView: View {
     @Bindable var model: CameraModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
-            if let status = model.status {
-                clock(status)
-                if !status.texts.isEmpty { Divider(); texts(status.texts); Divider() }
-                if !status.info.isEmpty { info(status.info) }
-            }
-            if let message = model.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if model.selection != nil { actions }
-        }
-        .padding(20)
-        .frame(width: 400, alignment: .leading)
-    }
-
-    @ViewBuilder private var header: some View {
-        if model.cameras.count > 1 {
-            Picker("Appareil", selection: $model.selection) {
-                ForEach(model.cameras, id: \.self) { Text("\($0.model) (\($0.port))").tag(Optional($0)) }
-            }
-            .disabled(model.activity != .idle)
-            .onChange(of: model.selection) { Task { await model.refresh() } }
-        } else if let camera = model.selection {
-            Label(camera.model, systemImage: "camera.fill").font(.title2.bold())
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Aucun appareil", systemImage: "camera").font(.title2.bold())
-                Text("Branchez l'appareil en USB et allumez-le.").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private func clock(_ status: CameraStatus) -> some View {
-        if let clock = status.clock {
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                    row("Appareil", clock.camera.advanced(by: max(0, timeline.date.timeIntervalSince(clock.readAt))).formatted())
-                    row("Mac", WallClock(date: timeline.date, in: .autoupdatingCurrent).formatted())
-                }
-            }
-            Label(ClockOffset.describe(clock.offset),
-                  systemImage: status.isOnTime ? "checkmark.circle.fill" : "clock.badge.exclamationmark")
-                .foregroundStyle(status.isOnTime ? .green : .orange)
-            if !clock.writable {
-                Text("Cet appareil ne permet pas de régler l'heure par USB.").foregroundStyle(.secondary)
-            }
-        } else {
-            Text("Cet appareil ne donne pas accès à son horloge.").foregroundStyle(.secondary)
-        }
-    }
-
-    private func row(_ title: String, _ value: String) -> some View {
-        GridRow {
-            Text(title).foregroundStyle(.secondary)
-            Text(value).font(.title3.monospacedDigit())
-        }
-    }
-
-    private func info(_ items: [InfoItem]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-            ForEach(items, id: \.name) { item in
-                GridRow {
-                    Text(item.name).foregroundStyle(.secondary)
-                    Text(item.value).textSelection(.enabled)
-                }
-            }
-        }
-        .font(.callout)
-    }
-
-    private func texts(_ items: [TextSetting]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Textes ajoutés aux photos").font(.headline)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
-                ForEach(items, id: \.name) { item in
-                    GridRow {
-                        Text(item.label).foregroundStyle(.secondary)
-                        if item.writable {
-                            TextField(item.label, text: Binding(get: { model.drafts[item.name] ?? "" },
-                                                                set: { model.drafts[item.name] = $0 }),
-                                      prompt: Text("Vide"))
-                                .labelsHidden()
-                                .textFieldStyle(.roundedBorder)
-                                .onSubmit { Task { await model.saveTexts() } }
-                        } else {
-                            Text(item.value)
-                        }
+        Group {
+            if model.selection == nil {
+                emptyState
+            } else {
+                Form {
+                    if let message = model.errorMessage { errorSection(message) }
+                    if let status = model.status {
+                        clockSection(status)
+                        if !status.texts.isEmpty { textsSection(status.texts) }
+                        if !status.info.isEmpty { infoSection(status.info) }
+                    } else if model.activity != .idle {
+                        Section { ProgressView("Lecture de l'appareil…").frame(maxWidth: .infinity) }
                     }
                 }
-            }
-            HStack {
-                Text("Les accents sont retirés, car l'appareil ne les accepte pas.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Enregistrer") { Task { await model.saveTexts() } }.disabled(!model.canSaveTexts)
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .disabled(model.activity != .idle)
+        .frame(width: 460)
+        .navigationTitle(model.selection?.model ?? "Camera Utility")
+        .navigationSubtitle(subtitle)
+        .toolbar { toolbar }
     }
 
-    private var actions: some View {
-        HStack {
-            Button("Régler l'heure") { Task { await model.synchronize() } }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canSynchronize)
-            Button("Relire") { Task { await model.refresh() } }
+    private var subtitle: String {
+        switch model.activity {
+        case .idle: model.confirmation ?? ""
+        case .reading: "Lecture…"
+        case .synchronizing: "Réglage de l'heure…"
+        case .saving: "Enregistrement…"
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if model.cameras.count > 1 {
+            ToolbarItem {
+                Picker("Appareil", selection: $model.selection) {
+                    ForEach(model.cameras, id: \.self) { Text("\($0.model) (\($0.port))").tag(Optional($0)) }
+                }
                 .disabled(model.activity != .idle)
-            Spacer()
-            switch model.activity {
-            case .idle:
-                if let text = model.confirmation { Text(text).foregroundStyle(.secondary) }
-            case .reading:
-                ProgressView().controlSize(.small)
-                Text("Lecture…").foregroundStyle(.secondary)
-            case .synchronizing:
-                ProgressView().controlSize(.small)
-                Text("Réglage…").foregroundStyle(.secondary)
-            case .saving:
-                ProgressView().controlSize(.small)
-                Text("Enregistrement…").foregroundStyle(.secondary)
+                .onChange(of: model.selection) { Task { await model.refresh() } }
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Relire l'appareil", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
+                .help("Relire l'appareil")
+                .disabled(!model.canRefresh)
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("Aucun appareil", systemImage: "camera")
+        } description: {
+            Text(model.errorMessage ?? "Branchez l'appareil en USB et allumez-le.")
+        }
+        .frame(height: 260)
+    }
+
+    private func errorSection(_ message: String) -> some View {
+        Section {
+            Label {
+                Text(message).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+        }
+    }
+
+    @ViewBuilder private func clockSection(_ status: CameraStatus) -> some View {
+        if let clock = status.clock {
+            Section {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    time("Appareil", clock.camera.advanced(by: max(0, timeline.date.timeIntervalSince(clock.readAt))))
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    time("Mac", WallClock(date: timeline.date, in: .autoupdatingCurrent))
+                }
+                HStack {
+                    Label {
+                        Text(ClockOffset.describe(clock.offset))
+                    } icon: {
+                        Image(systemName: status.isOnTime ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .foregroundStyle(status.isOnTime ? .green : .orange)
+                    }
+                    Spacer()
+                    if clock.writable {
+                        Button("Régler l'heure") { Task { await model.synchronize() } }
+                            .disabled(!model.canSynchronize)
+                    }
+                }
+            } header: {
+                Text("Date et heure")
+            } footer: {
+                if !clock.writable { Text("Cet appareil ne permet pas de régler l'heure par USB.") }
+            }
+        } else {
+            Section("Date et heure") {
+                Text("Cet appareil ne donne pas accès à son horloge.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func time(_ title: String, _ value: WallClock) -> some View {
+        LabeledContent(title) { Text(value.formatted()).monospacedDigit() }
+    }
+
+    private func textsSection(_ items: [TextSetting]) -> some View {
+        Section {
+            ForEach(items, id: \.name) { item in
+                if item.writable {
+                    TextField(item.label, text: Binding(get: { model.drafts[item.name] ?? "" },
+                                                        set: { model.drafts[item.name] = $0 }),
+                              prompt: Text("Vide"))
+                        .onSubmit { Task { await model.saveTexts() } }
+                } else {
+                    LabeledContent(item.label, value: item.value)
+                }
+            }
+            .disabled(model.activity != .idle)
+            if items.contains(where: \.writable) {
+                HStack {
+                    Spacer()
+                    Button("Enregistrer") { Task { await model.saveTexts() } }.disabled(!model.canSaveTexts)
+                }
+            }
+        } header: {
+            Text("Textes ajoutés aux photos")
+        } footer: {
+            Text("Les accents sont retirés, car l'appareil ne les accepte pas.")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func infoSection(_ items: [InfoItem]) -> some View {
+        Section("Informations") {
+            ForEach(items, id: \.name) { item in
+                LabeledContent(item.name) {
+                    Text(item.value).textSelection(.enabled).lineLimit(1).truncationMode(.middle).help(item.value)
+                }
             }
         }
     }

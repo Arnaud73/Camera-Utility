@@ -97,14 +97,21 @@ final class ModelTests: XCTestCase {
         snapshot(model, "textes")
     }
 
-    /// Writes an image of the window when SNAPSHOT_DIR is set.
+    /// Writes images of the window, light and dark, when SNAPSHOT_DIR is set.
     private func snapshot(_ model: CameraModel, _ name: String) {
         guard let directory = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
-        let view = NSHostingView(rootView: ContentView(model: model).background(.background))
-        view.frame = NSRect(origin: .zero, size: view.fittingSize)
-        view.layoutSubtreeIfNeeded()
-        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(directory)/\(name).png"))
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let controller = NSHostingController(rootView: ContentView(model: model))
+            controller.sceneBridgingOptions = .all
+            let window = NSWindow(contentViewController: controller)
+            window.appearance = NSAppearance(named: appearance)
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            guard let view = window.contentView?.superview,
+                  let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try? bitmap.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: "\(directory)/\(name)-\(suffix).png"))
+        }
     }
 }

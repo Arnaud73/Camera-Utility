@@ -8,7 +8,8 @@ bin=$(swift build -c release --show-bin-path "$@")
 
 app="build/Camera Utility.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp "$bin/CameraUtility" "$app/Contents/MacOS/CameraUtility"
 cp "$bin/camera-clock" "$app/Contents/Helpers/camera-clock"
 cat > "$app/Contents/Info.plist" <<'PLIST'
@@ -19,6 +20,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>Camera Utility</string>
     <key>CFBundleIdentifier</key><string>local.camera-utility</string>
     <key>CFBundleExecutable</key><string>CameraUtility</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>

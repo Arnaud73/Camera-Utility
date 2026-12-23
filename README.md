@@ -15,6 +15,12 @@ open "build/Camera Utility.app"
 
 The app uses the library installed by Homebrew, so it will not run on a Mac without libgphoto2.
 
+To change the icon, edit `scripts/make-icon.swift`, then run:
+
+```bash
+swift scripts/make-icon.swift build/AppIcon.iconset && iconutil -c icns build/AppIcon.iconset -o Resources/AppIcon.icns
+```
+
 ## Command line
 
 The app relies on `camera-clock`, which also works on its own:

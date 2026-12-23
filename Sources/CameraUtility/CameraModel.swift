@@ -23,6 +23,7 @@ final class CameraModel {
 
     init(client: CameraClient) { self.client = client }
 
+    var canRefresh: Bool { activity == .idle && selection != nil }
     var canSynchronize: Bool { activity == .idle && status?.clock?.writable == true }
 
     var changedTexts: [String: String] { drafts.filter { savedTexts[$0.key] != $0.value } }

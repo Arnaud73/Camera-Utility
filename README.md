@@ -39,7 +39,7 @@ The app relies on `camera-clock`, which also works on its own:
 
 | Camera | Read | Set the time | Owner, artist, copyright |
 |---|---|---|---|
-| Canon EOS 5D Mark II (firmware 2.1.2) | works (2026-12-23) | works (2026-12-23) | not tested |
+| Canon EOS 5D Mark II (firmware 2.1.2) | works (2026-12-23) | works (2026-12-23) | reading works (2026-12-23), writing not tested |
 | Canon EOS 70D | not tested | not tested | not tested |
 | Canon EOS 30D | not tested | not tested | not tested |
 

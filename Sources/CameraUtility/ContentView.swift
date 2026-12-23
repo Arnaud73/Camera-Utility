@@ -101,6 +101,7 @@ struct ContentView: View {
             HStack {
                 Text("Les accents sont retirés, car l'appareil ne les accepte pas.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Enregistrer") { Task { await model.saveTexts() } }.disabled(!model.canSaveTexts)
             }
